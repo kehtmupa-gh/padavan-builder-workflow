@@ -47,6 +47,15 @@ jobs:
 
     - name: Build firmware
       run: |
+        find padavan-ng/trunk/user/busybox -name "*config*" -type f -exec sed -i \
+          's/^CONFIG_FEATURE_IP_LINK_CAN=y/# CONFIG_FEATURE_IP_LINK_CAN is not set/' {} +
+        python3 -c '
+        p = "padavan-ng/trunk/user/busybox/Makefile"
+        s = open(p).read()
+        line = "\tsed -i \"s/^CONFIG_FEATURE_IP_LINK_CAN=y/# CONFIG_FEATURE_IP_LINK_CAN is not set/\" $(SRC_NAME)/.config\n"
+        open(p, "w").write(s.replace("\t$(MAKE) -C $(SRC_NAME)", line + "\t$(MAKE) -C $(SRC_NAME)", 1))
+        '
+
         cp build.config padavan-ng/trunk/.config
         cd padavan-ng/trunk
         ./clear_tree.sh
