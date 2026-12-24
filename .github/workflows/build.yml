@@ -47,13 +47,35 @@ jobs:
 
     - name: Build firmware
       run: |
-        find padavan-ng/trunk/user/busybox -name "*config*" -type f -exec sed -i \
-          's/^CONFIG_FEATURE_IP_LINK_CAN=y/# CONFIG_FEATURE_IP_LINK_CAN is not set/' {} +
         python3 -c '
-        p = "padavan-ng/trunk/user/busybox/Makefile"
-        s = open(p).read()
-        line = "\tsed -i \"s/^CONFIG_FEATURE_IP_LINK_CAN=y/# CONFIG_FEATURE_IP_LINK_CAN is not set/\" $(SRC_NAME)/.config\n"
-        open(p, "w").write(s.replace("\t$(MAKE) -C $(SRC_NAME)", line + "\t$(MAKE) -C $(SRC_NAME)", 1))
+        import glob, os, re
+
+        bb = "padavan-ng/trunk/user/busybox"
+        patch = (
+            "#ifndef CAN_CTRLMODE_FD\n#define CAN_CTRLMODE_FD 0x20\n#endif\n"
+            "#ifndef CAN_CTRLMODE_FD_NON_ISO\n#define CAN_CTRLMODE_FD_NON_ISO 0x40\n#endif\n"
+            "#ifndef CAN_CTRLMODE_PRESUME_ACK\n#define CAN_CTRLMODE_PRESUME_ACK 0x80\n#endif\n"
+            "#ifndef IFLA_CAN_TERMINATION\n#define IFLA_CAN_TERMINATION 11\n#endif\n"
+        )
+
+        def fix_file(path):
+            s = open(path).read()
+            if "CAN_CTRLMODE_FD" in s and "#ifndef CAN_CTRLMODE_FD" not in s:
+                open(path, "w").write(patch + s)
+
+        for f in glob.glob(bb + "/**/iplink.c", recursive=True):
+            fix_file(f)
+
+        mk = os.path.join(bb, "Makefile")
+        m = open(mk).read()
+        hook = (
+            "\t@for f in $$(find . -name iplink.c); do "
+            "grep -q \"#ifndef CAN_CTRLMODE_FD\" \"$$f\" || "
+            "(printf \"%s\" \"" + patch.replace("\n", "\\n") + "\"; cat \"$$f\") > \"$$f.tmp\" && mv \"$$f.tmp\" \"$$f\"; "
+            "done\n"
+        )
+        m = re.sub(r"(?m)^(\t.*(?:\$\(MAKE\)|make)\s+-C\s+\$\(SRC_NAME\))", hook + r"\1", m, count=1)
+        open(mk, "w").write(m)
         '
 
         cp build.config padavan-ng/trunk/.config
